@@ -541,7 +541,8 @@ class _Lowering:
             slice_ := self._slice_of(node, len(memory_allocs))
         ):
             return (slice_,)
-        return self.get_matching_tiling(largest_alloc_tiling, memory_allocs)
+        own = tuple(loop for loop in largest_alloc_tiling if loop[0] in node_dims)
+        return self.get_matching_tiling(own or largest_alloc_tiling, memory_allocs)
 
     def get_matching_tiling(self, compute_tiling: InterCoreTiling, dst_allocs: tuple[Memory, ...]) -> InterCoreTiling:
         """The split over ``dst_allocs`` where each memory holds what consecutive cores of ``compute_tiling`` hold, or
@@ -743,7 +744,8 @@ class _Lowering:
         # serves its own column, and the shim broadcasts the tensor to them.
         if total_relevant_unrolling == 1 and node.transfer_type is TransferType.MEM_TO_MEM:
             per_column = tuple(c for c in mem_tiles if c.col_id in self._column_ids_of(src))
-            if len(per_column) > 1 and per_column not in candidates:
+            by_spatial_index = self.hardware.pairs_by_spatial_index(per_column)
+            if len(per_column) > 1 and per_column not in candidates and not by_spatial_index:
                 candidates.append(per_column)
         # Partial sums of a reduction the source splits across columns are completed a slice per column's memory tile,
         # a reduce-scatter: no link carries more than when one tile completes them all, and the slices leave in
